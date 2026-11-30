@@ -1,7 +1,8 @@
 package com.example.belmonte_app.data
 
-import com.example.belmonte_app.data.local.PreferenciasLocalStore
+import com.example.belmonte_app.data.local.InMemoryThemePreferences
 import com.example.belmonte_app.data.local.SessionManager
+import com.example.belmonte_app.data.local.ThemePreferences
 import com.example.belmonte_app.data.remote.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -10,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
 class BelmonteRepository(
     private val api: BelmonteApi,
     val session: SessionManager,
-    private val prefs: PreferenciasLocalStore
+    private val prefs: ThemePreferences = InMemoryThemePreferences()
 ) {
     private suspend fun <T> call(block: suspend () -> T): ApiResult<T> =
         try {

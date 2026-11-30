@@ -461,13 +461,16 @@ fun EstadoBadge(estado: EstadoViaje, modifier: Modifier = Modifier) {
         EstadoViaje.FINALIZADO -> extra.finalizado to extra.onFinalizado
         EstadoViaje.RECHAZADO -> extra.rechazado to extra.onRechazado
     }
-    val pulso = rememberInfiniteTransition(label = "pulso")
-    val alfa by pulso.animateFloat(
-        initialValue = 1f,
-        targetValue = if (estado == EstadoViaje.EN_CURSO) 0.25f else 1f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "pulso-alfa"
-    )
+    val alfa = if (estado == EstadoViaje.EN_CURSO) {
+        val pulso = rememberInfiniteTransition(label = "pulso")
+        val anim by pulso.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.25f,
+            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            label = "pulso-alfa"
+        )
+        anim
+    } else 1f
     Surface(shape = CircleShape, color = fondo, modifier = modifier.testTag("estado_${estado.name}")) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(texto.copy(alpha = alfa)))

@@ -1,0 +1,10 @@
+Rol           | Nombre                 | Correo                         | Contraseña
+--------------------------------------------------------------------------------------
+Administrador | Administrador Belmonte | admin@belmonte.com             | admin123
+Solicitante   | Camila Soto            | pasajero@belmonte.com          | pasajero123
+Solicitante   | Rodrigo Vargas         | ejecutivo@belmonte.com         | ejecutivo123
+Conductor     | Sebastián Olivares     | sebastianolivares@belmonte.com | seb123
+Conductor     | Verónica Espinosa      | veronicaespinosa@belmonte.com  | ver123
+Conductor     | Alexis Parra           | alexisparra@belmonte.com       | ale123
+Conductor     | Tomás Olivares         | tomasolivares@belmonte.com     | tom123
+Conductor     | Daniela León           | danielaleon@belmonte.com       | Dan123
