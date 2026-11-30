@@ -1,275 +1,202 @@
 package com.example.belmonte_app.navigation
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.runtime.*
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.example.belmonte_app.data.AppDatabase
-import com.example.belmonte_app.data.BelmonteRepository
-import com.example.belmonte_app.data.PreferenciasLocalStore
-import com.example.belmonte_app.model.RolUsuario
+import com.example.belmonte_app.BelmonteApp
+import com.example.belmonte_app.data.remote.RolUsuario
+import com.example.belmonte_app.ui.components.ShellActions
 import com.example.belmonte_app.ui.theme.Belmonte_appTheme
-import com.example.belmonte_app.view.*
-import com.example.belmonte_app.viewmodel.LoginUiState
-import com.example.belmonte_app.viewmodel.LoginViewModel
+import com.example.belmonte_app.util.NotificationHelper
+import com.example.belmonte_app.view.AdminFlotaScreen
+import com.example.belmonte_app.view.AdminHomeScreen
+import com.example.belmonte_app.view.AdminModificacionesScreen
+import com.example.belmonte_app.view.AdminSolicitudesScreen
+import com.example.belmonte_app.view.ConductorScreen
+import com.example.belmonte_app.view.LoginScreen
+import com.example.belmonte_app.view.MisViajesScreen
+import com.example.belmonte_app.view.RegistroScreen
+import com.example.belmonte_app.view.SolicitanteHomeScreen
+import com.example.belmonte_app.view.SolicitudViajeScreen
+import com.example.belmonte_app.view.SplashScreen
+import com.example.belmonte_app.viewmodel.AdministradorViewModel
+import com.example.belmonte_app.viewmodel.AuthViewModel
+import com.example.belmonte_app.viewmodel.ConductorViewModel
+import com.example.belmonte_app.viewmodel.NotificacionesViewModel
+import com.example.belmonte_app.viewmodel.SolicitanteViewModel
 
-fun abrirMapa(context: Context, destino: String) {
-    val encodedDestino = Uri.encode(destino)
-    val gmmIntentUri = Uri.parse("geo:0,0?q=$encodedDestino")
-    val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
-    mapIntent.setPackage("com.google.android.apps.maps")
-
-    try {
-        if (mapIntent.resolveActivity(context.packageManager) != null) {
-            context.startActivity(mapIntent)
-        } else {
-            val genericMapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
-            context.startActivity(genericMapIntent)
-        }
-    } catch (_: Exception) {
-        val genericMapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
-        context.startActivity(genericMapIntent)
-    }
+private fun rutaInicialPorRol(rol: RolUsuario): String = when (rol) {
+    RolUsuario.SOLICITANTE -> Screen.SolicitanteHome.route
+    RolUsuario.CONDUCTOR -> Screen.ConductorCarreras.route
+    RolUsuario.ADMINISTRADOR -> Screen.AdminHome.route
 }
 
 @Composable
 fun AppNavigation(
     navController: NavHostController = rememberNavController(),
-    startDestination: String = Screen.Login.route
+    factory: ViewModelProvider.Factory = (LocalContext.current.applicationContext as BelmonteApp).container.viewModelFactory
 ) {
-    val context = LocalContext.current.applicationContext
+    val context = LocalContext.current
+    val authVm: AuthViewModel = viewModel(factory = factory)
+    val solicitanteVm: SolicitanteViewModel = viewModel(factory = factory)
+    val conductorVm: ConductorViewModel = viewModel(factory = factory)
+    val adminVm: AdministradorViewModel = viewModel(factory = factory)
+    val notifVm: NotificacionesViewModel = viewModel(factory = factory)
 
-    val database = remember { AppDatabase.getDatabase(context) }
-    val store = remember { PreferenciasLocalStore(context) }
-    val repository = remember {
-        BelmonteRepository(
-            database.usuarioDao(),
-            database.viajeDao(),
-            database.notificacionDao(),
-            store
-        )
-    }
+    val sesion by authVm.sesion.collectAsStateWithLifecycle()
+    val restaurada by authVm.restaurada.collectAsStateWithLifecycle()
+    val esModoOscuro by authVm.esModoOscuro.collectAsStateWithLifecycle()
 
-    val loginViewModel = remember { LoginViewModel(repository) }
-    val esModoOscuro by loginViewModel.esModoOscuro.collectAsState()
-    val uiState by loginViewModel.uiState.collectAsState()
+    val permisoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* el usuario aceptó o rechazó el permiso */ }
 
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-
-    val onLogout: () -> Unit = {
-        loginViewModel.cerrarSesion()
-        navController.navigate(Screen.Login.route) {
-            popUpTo(navController.graph.id) { inclusive = true }
-        }
-    }
-
-    val onHome: () -> Unit = {
-        val usuario = uiState as? LoginUiState.Success
-        val currentUsuario = loginViewModel.usuarioActual.value
-        val rol = usuario?.usuario?.rol ?: currentUsuario?.rol
-        
-        when (rol) {
-            RolUsuario.ADMINISTRADOR -> {
-                navController.navigate(Screen.AdministradorMenu.route) {
-                    popUpTo(Screen.AdministradorMenu.route) { inclusive = true }
-                }
-            }
-            RolUsuario.CONDUCTOR -> {
-                navController.navigate(Screen.ConductorListaCarreras.route) {
-                    popUpTo(Screen.ConductorListaCarreras.route) { inclusive = true }
-                }
-            }
-            RolUsuario.USUARIO -> {
-                navController.navigate(Screen.UsuarioMenu.route) {
-                    popUpTo(Screen.UsuarioMenu.route) { inclusive = true }
-                }
-            }
-            else -> {}
-        }
-    }
-
-    LaunchedEffect(uiState) {
-        when (val state = uiState) {
-            is LoginUiState.Success -> {
-                val usuario = state.usuario
-                loginViewModel.resetState()
-                when (usuario.rol) {
-                    RolUsuario.ADMINISTRADOR -> {
-                        navController.navigate(Screen.AdministradorMenu.route) {
-                            popUpTo(Screen.Login.route) { inclusive = true }
-                        }
-                    }
-                    RolUsuario.CONDUCTOR -> {
-                        navController.navigate(Screen.ConductorListaCarreras.route) {
-                            popUpTo(Screen.Login.route) { inclusive = true }
-                        }
-                    }
-                    RolUsuario.USUARIO -> {
-                        navController.navigate(Screen.UsuarioMenu.route) {
-                            popUpTo(Screen.Login.route) { inclusive = true }
-                        }
-                    }
-                }
-            }
-            is LoginUiState.RegistroExitoso -> {
-                loginViewModel.resetState()
+    // Gestión reactiva de sesión, polling de notificaciones y permiso runtime POST_NOTIFICATIONS
+    LaunchedEffect(restaurada, sesion?.userId, sesion?.rol) {
+        if (!restaurada) return@LaunchedEffect
+        val actual = sesion
+        val rutaActual = navController.currentDestination?.route
+        if (actual == null) {
+            notifVm.detener()
+            solicitanteVm.reset()
+            conductorVm.reset()
+            adminVm.reset()
+            if (rutaActual != Screen.Login.route && rutaActual != Screen.Registro.route) {
                 navController.navigate(Screen.Login.route) {
-                    popUpTo(Screen.Login.route) { inclusive = true }
+                    popUpTo(0) { inclusive = true }
+                    launchSingleTop = true
                 }
             }
-            is LoginUiState.Error -> {
-                errorMessage = state.mensaje
+        } else {
+            if (!NotificationHelper.tienePermiso(context)) {
+                runCatching { permisoLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
             }
-            else -> {}
+            notifVm.iniciarPolling()
+            val destinoRol = rutaInicialPorRol(actual.rolUsuario())
+            if (rutaActual == null || rutaActual == Screen.Splash.route || rutaActual == Screen.Login.route || rutaActual == Screen.Registro.route) {
+                navController.navigate(destinoRol) {
+                    popUpTo(0) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
         }
+    }
+
+    // Despacho de notificaciones locales del sistema cuando llegan avisos nuevos no leídos
+    LaunchedEffect(notifVm) {
+        notifVm.nuevas.collect { n ->
+            NotificationHelper.mostrar(context, n.id.toInt(), n.titulo, n.mensaje)
+        }
+    }
+
+    val navegarSeccion: (String) -> Unit = remember(navController) {
+        { destino ->
+            if (navController.currentDestination?.route != destino) {
+                navController.navigate(destino) {
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
+
+    val shell = remember(esModoOscuro, sesion?.nombreCompleto, sesion?.rol) {
+        ShellActions(
+            esModoOscuro = esModoOscuro,
+            onToggleDark = authVm::toggleModoOscuro,
+            onLogout = authVm::cerrarSesion,
+            onHome = {
+                sesion?.rolUsuario()?.let { rol ->
+                    val home = rutaInicialPorRol(rol)
+                    navController.navigate(home) {
+                        popUpTo(home) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+            },
+            notifVm = notifVm,
+            nombreUsuario = sesion?.nombreCompleto ?: "Usuario"
+        )
     }
 
     Belmonte_appTheme(darkTheme = esModoOscuro) {
         NavHost(
             navController = navController,
-            startDestination = startDestination
+            startDestination = Screen.Splash.route,
+            enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 14 } },
+            exitTransition = { fadeOut(tween(180)) },
+            popEnterTransition = { fadeIn(tween(220)) },
+            popExitTransition = { fadeOut(tween(180)) }
         ) {
-            // --- PANTALLA LOGIN ---
+            composable(Screen.Splash.route) {
+                SplashScreen()
+            }
+
             composable(Screen.Login.route) {
-                compartido_login(
-                    onLoginClick = { usuario, contrasena ->
-                        loginViewModel.login(usuario, contrasena)
-                    },
-                    onCrearCuentaClick = {
-                        loginViewModel.resetState()
-                        navController.navigate(Screen.UsuarioRegistro.route)
-                    },
+                LoginScreen(
+                    vm = authVm,
                     esModoOscuro = esModoOscuro,
-                    onModoOscuroToggle = { nuevoEstado ->
-                        loginViewModel.toggleModoOscuro(nuevoEstado)
-                    },
-                    errorMessage = errorMessage,
-                    onClearError = {
-                        errorMessage = null
-                        loginViewModel.resetState()
+                    onToggleDark = authVm::toggleModoOscuro,
+                    onCrearCuenta = {
+                        authVm.limpiarError()
+                        navController.navigate(Screen.Registro.route)
                     }
                 )
             }
 
-            // --- REGISTRO DE USUARIO ---
-            composable(Screen.UsuarioRegistro.route) {
-                usuario_registro(
-                    onConfirmarClick = { correo, nombre, apellido, fechaNacimiento, contrasena ->
-                        loginViewModel.registrarUsuario(correo, nombre, apellido, fechaNacimiento, contrasena)
-                    },
-                    onVolverClick = {
-                        loginViewModel.resetState()
+            composable(Screen.Registro.route) {
+                RegistroScreen(
+                    vm = authVm,
+                    onVolver = {
+                        authVm.limpiarError()
                         navController.popBackStack()
-                    },
-                    errorMessage = errorMessage,
-                    onClearError = {
-                        errorMessage = null
-                        loginViewModel.resetState()
                     }
                 )
             }
 
-            // --- FLUJO USUARIO ---
-            composable(Screen.UsuarioMenu.route) {
-                usuario_menuprincipal(
-                    onSolicitarViajeClick = {
-                        navController.navigate(Screen.UsuarioFormularioViaje.route)
-                    },
-                    onVerMisViajesClick = {
-                        navController.navigate(Screen.UsuarioListaViajes.route)
-                    },
-                    esModoOscuro = esModoOscuro,
-                    onDarkModeToggle = { loginViewModel.toggleModoOscuro(it) },
-                    onSalirClick = onLogout,
-                    viewModel = loginViewModel,
-                    onHomeClick = onHome
-                )
+            // ---- Rol Solicitante ----
+            composable(Screen.SolicitanteHome.route) {
+                SolicitanteHomeScreen(vm = solicitanteVm, shell = shell, onNavigate = navegarSeccion)
+            }
+            composable(Screen.SolicitanteSolicitar.route) {
+                SolicitudViajeScreen(vm = solicitanteVm, shell = shell, onNavigate = navegarSeccion)
+            }
+            composable(Screen.SolicitanteViajes.route) {
+                MisViajesScreen(vm = solicitanteVm, shell = shell, onNavigate = navegarSeccion)
             }
 
-            composable(Screen.UsuarioFormularioViaje.route) {
-                usuario_formularioviaje(
-                    onEnviarSolicitud = {
-                        navController.navigate(Screen.UsuarioListaViajes.route)
-                    },
-                    esModoOscuro = esModoOscuro,
-                    onDarkModeToggle = { loginViewModel.toggleModoOscuro(it) },
-                    onSalirClick = onLogout,
-                    viewModel = loginViewModel,
-                    onHomeClick = onHome
-                )
+            // ---- Rol Conductor ----
+            composable(Screen.ConductorCarreras.route) {
+                ConductorScreen(vm = conductorVm, shell = shell)
             }
 
-            composable(Screen.UsuarioListaViajes.route) {
-                usuario_listaviajes(
-                    esModoOscuro = esModoOscuro,
-                    onDarkModeToggle = { loginViewModel.toggleModoOscuro(it) },
-                    onSalirClick = onLogout,
-                    viewModel = loginViewModel,
-                    onHomeClick = onHome
-                )
+            // ---- Rol Administrador ----
+            composable(Screen.AdminHome.route) {
+                AdminHomeScreen(vm = adminVm, shell = shell, onNavigate = navegarSeccion)
             }
-
-            // --- FLUJO CONDUCTOR ---
-            composable(Screen.ConductorListaCarreras.route) {
-                conductor_listacarreras(
-                    onVerRutaClick = { destino ->
-                        abrirMapa(context, destino)
-                    },
-                    esModoOscuro = esModoOscuro,
-                    onDarkModeToggle = { loginViewModel.toggleModoOscuro(it) },
-                    onSalirClick = onLogout,
-                    viewModel = loginViewModel,
-                    onHomeClick = onHome
-                )
+            composable(Screen.AdminSolicitudes.route) {
+                AdminSolicitudesScreen(vm = adminVm, shell = shell, onNavigate = navegarSeccion)
             }
-
-            // --- FLUJO ADMINISTRADOR ---
-            composable(Screen.AdministradorMenu.route) {
-                administrador_menuprincipal(
-                    onSolicitudesClick = { navController.navigate(Screen.AdministradorSolicitudes.route) },
-                    onModificacionesClick = { navController.navigate(Screen.AdministradorModificaciones.route) },
-                    onEstadoViajesClick = { navController.navigate(Screen.AdministradorEstadoViajes.route) },
-                    esModoOscuro = esModoOscuro,
-                    onDarkModeToggle = { loginViewModel.toggleModoOscuro(it) },
-                    onSalirClick = onLogout,
-                    viewModel = loginViewModel,
-                    onHomeClick = onHome
-                )
+            composable(Screen.AdminModificaciones.route) {
+                AdminModificacionesScreen(vm = adminVm, shell = shell, onNavigate = navegarSeccion)
             }
-
-            composable(Screen.AdministradorSolicitudes.route) {
-                administrador_solicitudes(
-                    esModoOscuro = esModoOscuro,
-                    onDarkModeToggle = { loginViewModel.toggleModoOscuro(it) },
-                    onSalirClick = onLogout,
-                    viewModel = loginViewModel,
-                    onHomeClick = onHome
-                )
-            }
-
-            composable(Screen.AdministradorModificaciones.route) {
-                administrador_modificaciones(
-                    esModoOscuro = esModoOscuro,
-                    onDarkModeToggle = { loginViewModel.toggleModoOscuro(it) },
-                    onSalirClick = onLogout,
-                    viewModel = loginViewModel,
-                    onHomeClick = onHome
-                )
-            }
-
-            composable(Screen.AdministradorEstadoViajes.route) {
-                administrador_estadoviajes(
-                    esModoOscuro = esModoOscuro,
-                    onDarkModeToggle = { loginViewModel.toggleModoOscuro(it) },
-                    onSalirClick = onLogout,
-                    viewModel = loginViewModel,
-                    onHomeClick = onHome
-                )
+            composable(Screen.AdminFlota.route) {
+                AdminFlotaScreen(vm = adminVm, shell = shell, onNavigate = navegarSeccion)
             }
         }
     }

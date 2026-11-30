@@ -19,7 +19,14 @@ cd belmonte-backend
 .\gradlew.bat test
 ```
 
-## Arrancar los 4 microservicios en desarrollo
+## Arrancar los 4 microservicios con un solo comando (Recomendado)
+```powershell
+cd belmonte-backend
+.\start-all.ps1          # Compila y levanta 8081, 8083, 8082 y 8080 verificando /api/v1/health
+.\start-all.ps1 -Stop    # Detiene todos los microservicios activos
+```
+
+O individualmente con Gradle:
 ```powershell
 cd belmonte-backend
 .\gradlew.bat :auth-users-service:bootRun

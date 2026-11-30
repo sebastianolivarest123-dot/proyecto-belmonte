@@ -1,77 +1,74 @@
 package com.example.belmonte_app.data
 
-import com.example.belmonte_app.data.dao.NotificacionDao
-import com.example.belmonte_app.data.dao.UsuarioDao
-import com.example.belmonte_app.data.dao.ViajeDao
-import com.example.belmonte_app.model.EstadoViaje
-import com.example.belmonte_app.model.NotificacionEntity
-import com.example.belmonte_app.model.RolUsuario
-import com.example.belmonte_app.model.UsuarioEntity
-import com.example.belmonte_app.model.ViajeEntity
+import com.example.belmonte_app.data.local.PreferenciasLocalStore
+import com.example.belmonte_app.data.local.SessionManager
+import com.example.belmonte_app.data.remote.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 
+/** Única puerta de acceso a datos: API REST (vía Gateway) + sesión persistente + preferencias. */
 class BelmonteRepository(
-    private val usuarioDao: UsuarioDao,
-    private val viajeDao: ViajeDao,
-    private val notificacionDao: NotificacionDao,
-    private val preferenciasLocalStore: PreferenciasLocalStore
+    private val api: BelmonteApi,
+    val session: SessionManager,
+    private val prefs: PreferenciasLocalStore
 ) {
-    // --- USUARIOS ---
-    suspend fun registrarUsuario(usuario: UsuarioEntity): Long = usuarioDao.insertarUsuario(usuario)
+    private suspend fun <T> call(block: suspend () -> T): ApiResult<T> =
+        try {
+            ApiResult.Ok(block())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ApiErrors.fromThrowable(e)
+        }
 
-    suspend fun buscarPorCorreo(correo: String): UsuarioEntity? = usuarioDao.buscarPorCorreo(correo)
+    // ---- Preferencias ----
+    val esModoOscuro: Flow<Boolean> = prefs.esModoOscuroFlow
+    suspend fun setModoOscuro(oscuro: Boolean) = prefs.guardarModoOscuro(oscuro)
 
-    suspend fun login(correo: String, contrasena: String): UsuarioEntity? = usuarioDao.login(correo, contrasena)
+    // ---- Auth ----
+    suspend fun login(correo: String, contrasena: String): ApiResult<AuthResponse> =
+        call { api.login(LoginRequest(correo, contrasena)) }.also { if (it is ApiResult.Ok) session.iniciar(it.data) }
 
-    fun obtenerUsuarioPorId(id: Int): Flow<UsuarioEntity?> = usuarioDao.obtenerUsuarioPorId(id)
+    suspend fun registrar(request: RegisterRequest): ApiResult<AuthResponse> =
+        call { api.register(request) }.also { if (it is ApiResult.Ok) session.iniciar(it.data) }
 
-    fun obtenerUsuariosPorRol(rol: RolUsuario): Flow<List<UsuarioEntity>> = usuarioDao.obtenerUsuariosPorRol(rol)
+    suspend fun cerrarSesion() = session.cerrar()
 
-    suspend fun obtenerUsuariosPorRolSync(rol: RolUsuario): List<UsuarioEntity> = usuarioDao.obtenerUsuariosPorRolSync(rol)
+    // ---- Ubicaciones ----
+    suspend fun ubicaciones() = call { api.ubicaciones() }
 
-    fun obtenerTodosLosUsuarios(): Flow<List<UsuarioEntity>> = usuarioDao.obtenerTodosLosUsuarios()
+    // ---- Viajes (solicitante) ----
+    suspend fun crearViaje(request: CrearViajeRequest) = call { api.crearViaje(request) }
+    suspend fun misViajes() = call { api.misViajes() }
+    suspend fun iniciarPorQr(token: String) = call { api.iniciarPorQr(IniciarQrRequest(token)) }
+    suspend fun solicitarModificacion(id: Long, request: SolicitarModificacionRequest) =
+        call { api.solicitarModificacion(id, request) }
 
-    // --- VIAJES ---
-    suspend fun solicitarViaje(viaje: ViajeEntity): Long = viajeDao.insertarViaje(viaje)
+    // ---- Viajes (conductor) ----
+    suspend fun viajesConductor(soloHoy: Boolean) = call { api.viajesConductor(soloHoy) }
+    suspend fun iniciarViaje(id: Long) = call { api.iniciarViaje(id) }
+    suspend fun finalizarViaje(id: Long) = call { api.finalizarViaje(id) }
 
-    suspend fun actualizarViaje(viaje: ViajeEntity) = viajeDao.actualizarViaje(viaje)
+    // ---- Viajes (administrador) ----
+    suspend fun viajesAdmin(estado: EstadoViaje? = null, fecha: String? = null) =
+        call { api.viajesAdmin(estado?.name, fecha, null) }
 
-    suspend fun actualizarEstadoViaje(idViaje: Int, nuevoEstado: EstadoViaje) = viajeDao.actualizarEstadoViaje(idViaje, nuevoEstado)
+    suspend fun resumen(fecha: String? = null) = call { api.resumen(fecha) }
 
-    suspend fun asignarConductor(idViaje: Int, idConductor: Int, nuevoEstado: EstadoViaje = EstadoViaje.ACEPTADO) =
-        viajeDao.asignarConductor(idViaje, idConductor, nuevoEstado)
+    suspend fun conductoresDisponibles(fecha: String, hora: String, excluirViajeId: Long?) =
+        call { api.conductoresDisponibles(fecha, hora, excluirViajeId) }
 
-    suspend fun eliminarViaje(viaje: ViajeEntity) = viajeDao.eliminarViaje(viaje)
+    suspend fun asignar(id: Long, conductor: UsuarioDto) =
+        call { api.asignar(id, AsignarRequest(conductor.id, conductor.nombreCompleto, conductor.telefono)) }
 
-    suspend fun obtenerViajePorIdSync(idViaje: Int): ViajeEntity? = viajeDao.obtenerViajePorIdSync(idViaje)
+    suspend fun rechazarViaje(id: Long) = call { api.rechazarViaje(id) }
 
-    fun obtenerTodosLosViajes(): Flow<List<ViajeEntity>> = viajeDao.obtenerTodosLosViajes()
+    suspend fun modificacionesPendientes() = call { api.modificacionesPendientes() }
+    suspend fun aprobarModificacion(id: Long) = call { api.aprobarModificacion(id) }
+    suspend fun rechazarModificacion(id: Long) = call { api.rechazarModificacion(id) }
 
-    fun obtenerViajesPorUsuario(idUsuario: Int): Flow<List<ViajeEntity>> = viajeDao.obtenerViajesPorUsuario(idUsuario)
-
-    fun obtenerViajesPorConductor(idConductor: Int): Flow<List<ViajeEntity>> = viajeDao.obtenerViajesPorConductor(idConductor)
-
-    fun obtenerViajesPendientes(): Flow<List<ViajeEntity>> = viajeDao.obtenerViajesPendientes()
-
-    suspend fun solicitarModificacion(idViaje: Int, nuevoDestino: String, nuevaFecha: String, nuevaHora: String) =
-        viajeDao.solicitarModificacion(idViaje, nuevoDestino, nuevaFecha, nuevaHora)
-
-    suspend fun aprobarModificacion(idViaje: Int) = viajeDao.aprobarModificacion(idViaje)
-
-    suspend fun rechazarModificacion(idViaje: Int) = viajeDao.rechazarModificacion(idViaje)
-
-    fun obtenerSolicitudesModificacion(): Flow<List<ViajeEntity>> = viajeDao.obtenerSolicitudesModificacion()
-
-    // --- NOTIFICACIONES ---
-    suspend fun crearNotificacion(notificacion: NotificacionEntity): Long = notificacionDao.insertarNotificacion(notificacion)
-
-    fun obtenerNotificacionesPorUsuario(idUsuario: Int): Flow<List<NotificacionEntity>> =
-        notificacionDao.obtenerNotificacionesPorUsuario(idUsuario)
-
-    suspend fun marcarNotificacionComoLeida(idNotificacion: Int) = notificacionDao.marcarComoLeida(idNotificacion)
-
-    // --- PREFERENCIAS DATASTORE ---
-    val esModoOscuro: Flow<Boolean> = preferenciasLocalStore.esModoOscuroFlow
-
-    suspend fun setModoOscuro(esOscuro: Boolean) = preferenciasLocalStore.guardarModoOscuro(esOscuro)
+    // ---- Notificaciones ----
+    suspend fun bandeja() = call { api.bandeja() }
+    suspend fun marcarLeida(id: Long) = call { api.leerNotificacion(id) }
+    suspend fun marcarTodasLeidas() = call { api.leerTodas() }
 }

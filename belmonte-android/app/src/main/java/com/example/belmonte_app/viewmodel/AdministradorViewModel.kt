@@ -1,86 +1,115 @@
 package com.example.belmonte_app.viewmodel
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.belmonte_app.data.BelmonteRepository
-import com.example.belmonte_app.model.EstadoViaje
-import com.example.belmonte_app.model.NotificacionEntity
-import com.example.belmonte_app.model.RolUsuario
-import com.example.belmonte_app.model.UsuarioEntity
-import com.example.belmonte_app.model.ViajeEntity
+import com.example.belmonte_app.data.remote.ApiResult
+import com.example.belmonte_app.data.remote.EstadoViaje
+import com.example.belmonte_app.data.remote.ModificacionDto
+import com.example.belmonte_app.data.remote.ResumenDto
+import com.example.belmonte_app.data.remote.UsuarioDto
+import com.example.belmonte_app.data.remote.ViajeDto
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-sealed interface AdminOperationState {
-    object Idle : AdminOperationState
-    object Loading : AdminOperationState
-    data class Success(val mensaje: String) : AdminOperationState
-    data class Error(val mensaje: String) : AdminOperationState
-}
+class AdministradorViewModel(private val repo: BelmonteRepository) : BaseViewModel() {
 
-class AdministradorViewModel(
-    private val repository: BelmonteRepository
-) : ViewModel() {
+    private val _pendientes = MutableStateFlow(ListaUi<ViajeDto>())
+    val pendientes: StateFlow<ListaUi<ViajeDto>> = _pendientes.asStateFlow()
 
-    val viajesPendientes: StateFlow<List<ViajeEntity>> = repository.obtenerViajesPendientes()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _modificaciones = MutableStateFlow(ListaUi<ModificacionDto>())
+    val modificaciones: StateFlow<ListaUi<ModificacionDto>> = _modificaciones.asStateFlow()
 
-    val todosLosViajes: StateFlow<List<ViajeEntity>> = repository.obtenerTodosLosViajes()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _flota = MutableStateFlow(ListaUi<ViajeDto>())
+    val flota: StateFlow<ListaUi<ViajeDto>> = _flota.asStateFlow()
 
-    val conductoresDisponibles: StateFlow<List<UsuarioEntity>> = repository.obtenerUsuariosPorRol(RolUsuario.CONDUCTOR)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _resumen = MutableStateFlow(ResumenDto())
+    val resumen: StateFlow<ResumenDto> = _resumen.asStateFlow()
 
-    private val _operationState = MutableStateFlow<AdminOperationState>(AdminOperationState.Idle)
-    val operationState: StateFlow<AdminOperationState> = _operationState.asStateFlow()
+    /** Filtro de fecha ISO (null = todas las fechas) y de estado para la pantalla de flota. */
+    private val _filtroFecha = MutableStateFlow<String?>(null)
+    val filtroFecha: StateFlow<String?> = _filtroFecha.asStateFlow()
 
-    fun asignarChofer(idViaje: Int, idConductor: Int, idUsuarioDestino: Int) {
+    private val _filtroEstado = MutableStateFlow<EstadoViaje?>(null)
+    val filtroEstado: StateFlow<EstadoViaje?> = _filtroEstado.asStateFlow()
+
+    /** Conductores disponibles por viaje (clave = id del viaje). */
+    private val _disponibles = MutableStateFlow<Map<Long, ListaUi<UsuarioDto>>>(emptyMap())
+    val disponibles: StateFlow<Map<Long, ListaUi<UsuarioDto>>> = _disponibles.asStateFlow()
+
+    fun refreshInicio() {
+        refreshPendientes()
+        refreshModificaciones()
+    }
+
+    fun refreshPendientes() = _pendientes.cargar { repo.viajesAdmin(estado = EstadoViaje.PENDIENTE) }
+
+    fun refreshModificaciones() = _modificaciones.cargar { repo.modificacionesPendientes() }
+
+    fun refreshFlota() {
+        _flota.cargar { repo.viajesAdmin(_filtroEstado.value, _filtroFecha.value) }
         viewModelScope.launch {
-            _operationState.value = AdminOperationState.Loading
-            try {
-                repository.asignarConductor(idViaje, idConductor, EstadoViaje.ACEPTADO)
-                
-                repository.crearNotificacion(
-                    NotificacionEntity(
-                        idUsuarioDestino = idUsuarioDestino,
-                        mensaje = "Tu viaje #$idViaje ha sido aprobado y se le asignó un chofer.",
-                        fecha = "Hoy"
-                    )
-                )
+            (repo.resumen(_filtroFecha.value) as? ApiResult.Ok)?.let { _resumen.value = it.data }
+        }
+    }
 
-                _operationState.value = AdminOperationState.Success("Chofer asignado correctamente")
-            } catch (e: Exception) {
-                _operationState.value = AdminOperationState.Error("Error al asignar chofer: ${e.localizedMessage}")
+    fun refreshTodo() {
+        refreshInicio()
+        refreshFlota()
+    }
+
+    fun setFiltroFecha(fecha: String?) {
+        _filtroFecha.value = fecha
+        refreshFlota()
+    }
+
+    fun setFiltroEstado(estado: EstadoViaje?) {
+        _filtroEstado.value = estado
+        refreshFlota()
+    }
+
+    fun cargarDisponibles(viaje: ViajeDto) {
+        viewModelScope.launch {
+            _disponibles.update { it + (viaje.id to ListaUi(cargando = true)) }
+            val r = repo.conductoresDisponibles(viaje.fechaViaje, viaje.horaPartida.take(5), viaje.id)
+            _disponibles.update {
+                it + (viaje.id to when (r) {
+                    is ApiResult.Ok -> ListaUi(items = r.data, cargado = true)
+                    is ApiResult.Fail -> ListaUi(error = r.message, cargado = true)
+                })
             }
         }
     }
 
-    fun rechazarSolicitud(idViaje: Int, idUsuarioDestino: Int) {
-        viewModelScope.launch {
-            _operationState.value = AdminOperationState.Loading
-            try {
-                repository.actualizarEstadoViaje(idViaje, EstadoViaje.RECHAZADO)
-                
-                repository.crearNotificacion(
-                    NotificacionEntity(
-                        idUsuarioDestino = idUsuarioDestino,
-                        mensaje = "Tu solicitud de viaje #$idViaje ha sido rechazada.",
-                        fecha = "Hoy"
-                    )
-                )
+    fun asignar(viaje: ViajeDto, conductor: UsuarioDto) = accion<ViajeDto>(onOk = {
+        mensaje("Viaje ${it.codigo} asignado a ${conductor.nombreCompleto}")
+        refreshTodo()
+    }) { repo.asignar(viaje.id, conductor) }
 
-                _operationState.value = AdminOperationState.Success("Solicitud rechazada")
-            } catch (e: Exception) {
-                _operationState.value = AdminOperationState.Error("Error al rechazar solicitud: ${e.localizedMessage}")
-            }
-        }
-    }
+    fun rechazar(viaje: ViajeDto) = accion<ViajeDto>(onOk = {
+        mensaje("Solicitud ${it.codigo} rechazada")
+        refreshTodo()
+    }) { repo.rechazarViaje(viaje.id) }
 
-    fun resetOperationState() {
-        _operationState.value = AdminOperationState.Idle
+    fun aprobarModificacion(mod: ModificacionDto) = accion<ModificacionDto>(onOk = {
+        mensaje("Modificación de ${mod.codigoViaje} aprobada y aplicada")
+        refreshTodo()
+    }) { repo.aprobarModificacion(mod.id) }
+
+    fun rechazarModificacion(mod: ModificacionDto) = accion<ModificacionDto>(onOk = {
+        mensaje("Modificación rechazada. El viaje ${mod.codigoViaje} se mantiene sin cambios")
+        refreshModificaciones()
+    }) { repo.rechazarModificacion(mod.id) }
+
+    override fun reset() {
+        _pendientes.value = ListaUi()
+        _modificaciones.value = ListaUi()
+        _flota.value = ListaUi()
+        _resumen.value = ResumenDto()
+        _filtroFecha.value = null
+        _filtroEstado.value = null
+        _disponibles.value = emptyMap()
     }
 }

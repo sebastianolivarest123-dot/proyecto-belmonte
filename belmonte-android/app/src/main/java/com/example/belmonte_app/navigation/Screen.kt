@@ -1,14 +1,18 @@
 package com.example.belmonte_app.navigation
 
 sealed class Screen(val route: String) {
-    object Login : Screen("login")
-    object UsuarioRegistro : Screen("usuario_registro")
-    object UsuarioMenu : Screen("usuario_menu")
-    object UsuarioFormularioViaje : Screen("usuario_formulario_viaje")
-    object UsuarioListaViajes : Screen("usuario_lista_viajes")
-    object ConductorListaCarreras : Screen("conductor_lista_carreras")
-    object AdministradorMenu : Screen("administrador_menu")
-    object AdministradorSolicitudes : Screen("administrador_solicitudes")
-    object AdministradorModificaciones : Screen("administrador_modificaciones")
-    object AdministradorEstadoViajes : Screen("administrador_estado_viajes")
+    data object Splash : Screen("splash")
+    data object Login : Screen("login")
+    data object Registro : Screen("registro")
+
+    data object SolicitanteHome : Screen("solicitante_home")
+    data object SolicitanteSolicitar : Screen("solicitante_solicitar")
+    data object SolicitanteViajes : Screen("solicitante_viajes")
+
+    data object ConductorCarreras : Screen("conductor_carreras")
+
+    data object AdminHome : Screen("admin_home")
+    data object AdminSolicitudes : Screen("admin_solicitudes")
+    data object AdminModificaciones : Screen("admin_modificaciones")
+    data object AdminFlota : Screen("admin_flota")
 }

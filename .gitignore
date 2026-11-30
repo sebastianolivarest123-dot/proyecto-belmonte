@@ -6,9 +6,10 @@
 **/*.aab
 **/captures/
 
-# Spring Boot / Maven
+# Spring Boot / Maven / Logs locales
 **/target/
 **/.mvn/wrapper/maven-wrapper.jar
+belmonte-backend/logs/
 
 # JetBrains IDEs (Android Studio & IntelliJ)
 **/.idea/
