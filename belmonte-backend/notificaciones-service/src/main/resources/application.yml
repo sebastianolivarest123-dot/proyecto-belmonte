@@ -1,0 +1,22 @@
+server:
+  port: ${NOTIF_SERVICE_PORT:8083}
+
+spring:
+  application:
+    name: notificaciones-service
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${NOTIF_DB_NAME:belmonte_notificaciones_db}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Santiago
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+belmonte:
+  jwt:
+    secret: ${JWT_SECRET:BelmonteCorporateTransportJwtSecretKey2026SuperSecure32Bytes!}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+  internal:
+    service-key: ${INTERNAL_SERVICE_KEY:belmonte-internal-microservices-key-2026}

@@ -1,0 +1,12 @@
+server:
+  port: ${GATEWAY_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+
+belmonte:
+  services:
+    auth-url: ${AUTH_SERVICE_URL:http://localhost:8081}
+    viajes-url: ${VIAJES_SERVICE_URL:http://localhost:8082}
+    notificaciones-url: ${NOTIF_SERVICE_URL:http://localhost:8083}

@@ -1,0 +1,13 @@
+package com.belmonte.notificaciones.model;
+
+public enum TipoNotificacion {
+    SOLICITUD_CREADA,
+    VIAJE_ASIGNADO,
+    VIAJE_REASIGNADO,
+    VIAJE_RECHAZADO,
+    VIAJE_INICIADO,
+    VIAJE_FINALIZADO,
+    MODIFICACION_SOLICITADA,
+    MODIFICACION_APROBADA,
+    MODIFICACION_RECHAZADA
+}
