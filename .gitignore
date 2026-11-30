@@ -1,0 +1,19 @@
+﻿# Android / Gradle
+**/build/
+**/.gradle/
+**/local.properties
+**/*.apk
+**/*.aab
+**/captures/
+
+# Spring Boot / Maven
+**/target/
+**/.mvn/wrapper/maven-wrapper.jar
+
+# JetBrains IDEs (Android Studio & IntelliJ)
+**/.idea/
+**/*.iml
+
+# Sistema Operativo
+.DS_Store
+Thumbs.db
